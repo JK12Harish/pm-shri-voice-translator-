@@ -1,0 +1,415 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
+
+<title>PM SHRI Voice Translator</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: linear-gradient(135deg,#071526,#123b65);
+  color: white;
+  min-height: 100vh;
+}
+header {
+  background: linear-gradient(135deg,#075985,#2563eb);
+  text-align: center;
+  padding: 25px;
+}
+header h1 {
+  margin: 0;
+}
+.container {
+  max-width: 1100px;
+  margin: auto;
+  padding: 20px;
+}
+.studio {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.panel {
+  padding: 20px;
+  background: #142b45;
+  border: 1px solid #456582;
+  border-radius: 20px;
+}
+video {
+  width: 100%;
+  height: 280px;
+  background: black;
+  border-radius: 15px;
+  object-fit: contain;
+}
+textarea {
+  width: 100%;
+  min-height: 150px;
+  padding: 15px;
+  color: white;
+  background: #071526;
+  border: 1px solid #456582;
+  border-radius: 10px;
+  font-size: 19px;
+}
+button {
+  padding: 13px 17px;
+  margin: 5px;
+  border: 0;
+  border-radius: 10px;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+  font-size: 15px;
+}
+.green {
+  background: #059669;
+}
+.red {
+  background: #dc2626;
+}
+#status {
+  padding: 15px;
+  background: #183951;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+footer {
+  padding: 25px;
+  text-align: center;
+  color: #fbbf24;
+}
+@media(max-width: 700px) {
+  .studio {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>PM SHRI HSS SERI KHAWAJA</h1>
+  <h2>Hindi to English Voice Translator</h2>
+  <p>Speak • Translate • Listen • Learn</p>
+</header>
+
+<div class="container">
+
+<div class="studio">
+
+<section class="panel">
+
+<h2>Live Digital Studio</h2>
+
+<video id="camera" autoplay muted playsinline></video>
+
+<button class="green" onclick="startCamera()">
+  Enable Camera
+</button>
+
+<button class="red" onclick="stopCamera()">
+  Stop Camera
+</button>
+
+<button onclick="testMic()">
+  Enable / Test Microphone
+</button>
+
+<h2>Hindi Voice Input</h2>
+
+<textarea id="hindi"
+  placeholder="हिंदी में बोलें या लिखें"></textarea>
+
+<button class="green" onclick="startMic()">
+  🎙 Start Speaking
+</button>
+
+<button class="red" onclick="stopMic()">
+  Stop Speaking
+</button>
+
+<button onclick="translateText()">
+  Translate
+</button>
+
+</section>
+
+<section class="panel">
+
+<h2>English Translation</h2>
+
+<textarea id="english" readonly
+  placeholder="English translation"></textarea>
+
+<button class="green" onclick="speakEnglish()">
+  🔊 Speak English
+</button>
+
+<button class="red" onclick="speechSynthesis.cancel()">
+  Stop Voice
+</button>
+
+<button onclick="clearAll()">
+  Clear
+</button>
+
+<p id="status">Application ready.</p>
+
+</section>
+
+</div>
+</div>
+
+<footer>
+  <h2>Harish Kumar</h2>
+  Mathematics Teacher<br>
+  PM SHRI HSS Seri Khawaja, Poonch
+</footer>
+
+<script>
+
+const API_URL =
+"https://script.google.com/macros/s/AKfycbyXPQ9rpCDRvyG8GqsY2-o5xbKdv5OG4Y6k-X8Q9BebhadEQrZIdPu5nSBR_EeIWWxm/exec";
+
+let cameraStream = null;
+let recognition = null;
+let listening = false;
+let cameraRequest = 0;
+let translationRequest = 0;
+
+function status(message) {
+  document.getElementById("status").textContent =
+    message;
+}
+
+// Camera permission
+
+async function startCamera() {
+  stopCamera();
+  const request = ++cameraRequest;
+
+  try {
+    const stream =
+      await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false
+      });
+
+    if (request !== cameraRequest) {
+      stream.getTracks().forEach(t => t.stop());
+      return;
+    }
+
+    cameraStream = stream;
+
+    document.getElementById("camera").srcObject =
+      cameraStream;
+
+    status("Camera permission granted.");
+
+  } catch(error) {
+    if (request === cameraRequest) {
+      status("Camera error: " + error.message);
+    }
+  }
+}
+
+function stopCamera() {
+  cameraRequest++;
+
+  if(cameraStream) {
+    cameraStream.getTracks().forEach(
+      track => track.stop()
+    );
+    cameraStream = null;
+  }
+
+  document.getElementById("camera").srcObject = null;
+}
+
+// Microphone permission test
+
+async function testMic() {
+  try {
+    const stream =
+      await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: false
+      });
+
+    stream.getTracks().forEach(
+      track => track.stop()
+    );
+
+    status("Microphone permission granted.");
+
+  } catch(error) {
+    status("Microphone error: " + error.message);
+  }
+}
+
+// Hindi speech recognition
+
+function startMic() {
+  if (listening) return;
+
+  const SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+  if(!SpeechRecognition) {
+    status("Speech recognition unsupported. Try Chrome.");
+    return;
+  }
+
+  recognition = new SpeechRecognition();
+
+  recognition.lang = "hi-IN";
+  recognition.continuous = true;
+  recognition.interimResults = false;
+
+  recognition.onstart = function() {
+    status("Listening... हिंदी में बोलिए।");
+  };
+
+  recognition.onresult = function(event) {
+    for(let i = event.resultIndex;
+        i < event.results.length; i++) {
+
+      if(event.results[i].isFinal) {
+        document.getElementById("hindi").value +=
+          event.results[i][0].transcript + " ";
+      }
+    }
+  };
+
+  recognition.onerror = function(event) {
+    status("Speech error: " + event.error);
+  };
+
+  recognition.onend = function() {
+    listening = false;
+  };
+
+  try {
+    listening = true;
+    recognition.start();
+  } catch(error) {
+    listening = false;
+    status(error.message);
+  }
+}
+
+function stopMic() {
+  if(recognition && listening) {
+    recognition.stop();
+  }
+}
+
+// Connect with Google Apps Script
+
+async function translateText() {
+
+  const text =
+    document.getElementById("hindi").value.trim();
+
+  if(!text) {
+    status("Please enter or speak Hindi text.");
+    return;
+  }
+
+  const request = ++translationRequest;
+
+  status("Translating...");
+
+  try {
+
+    const response = await fetch(API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8"
+      },
+      body: JSON.stringify({text: text}),
+      redirect: "follow"
+    });
+
+    if (!response.ok) {
+      throw new Error("Server response " + response.status);
+    }
+
+    const result = await response.json();
+
+    if (request !== translationRequest) return;
+
+    if(result.success) {
+
+      document.getElementById("english").value =
+        result.translation;
+
+      status("Translation completed.");
+
+    } else {
+
+      status(result.message);
+
+    }
+
+  } catch(error) {
+    if (request !== translationRequest) return;
+    status("Translation connection error: " +
+           error.message);
+  }
+}
+
+// English voice output
+
+function speakEnglish() {
+
+  const text =
+    document.getElementById("english").value;
+
+  if(!text) {
+    status("Translate the text first.");
+    return;
+  }
+
+  speechSynthesis.cancel();
+
+  const voice =
+    new SpeechSynthesisUtterance(text);
+
+  voice.lang = "en-IN";
+  voice.rate = 0.9;
+
+  speechSynthesis.speak(voice);
+}
+
+function clearAll() {
+  translationRequest++;
+  if (recognition && listening) recognition.abort();
+  speechSynthesis.cancel();
+  document.getElementById("hindi").value = "";
+  document.getElementById("english").value = "";
+  status("Ready.");
+}
+
+window.addEventListener("pagehide", function() {
+  stopCamera();
+  if(recognition && listening) recognition.abort();
+  speechSynthesis.cancel();
+});
+
+</script>
+
+</body>
+</html>
